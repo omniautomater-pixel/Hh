@@ -1,0 +1,47 @@
+name: Build mod
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Prepare project (zip ya loose files, dono chalte hain) + Forge MDK wrapper
+        run: |
+          set -e
+          ZIP=$(find . -maxdepth 1 -name '*.zip' | head -1)
+          if [ -n "$ZIP" ]; then
+            echo "Using zip: $ZIP"
+            mkdir -p /tmp/src && unzip -q "$ZIP" -d /tmp/src
+            SRC=$(dirname "$(find /tmp/src -name build.gradle | head -1)")
+          else
+            SRC="$GITHUB_WORKSPACE"
+          fi
+          test -f "$SRC/build.gradle" || { echo "build.gradle not found"; exit 1; }
+
+          curl -fL -o /tmp/mdk.zip "https://maven.minecraftforge.net/net/minecraftforge/forge/1.20.1-47.4.5/forge-1.20.1-47.4.5-mdk.zip"
+          mkdir -p /tmp/mdk && unzip -q /tmp/mdk.zip -d /tmp/mdk
+          MDK=$(dirname "$(find /tmp/mdk -name gradlew | head -1)")
+          cp "$MDK/gradlew" "$MDK/gradlew.bat" "$SRC/"
+          cp -r "$MDK/gradle" "$SRC/"
+          chmod +x "$SRC/gradlew"
+          echo "SRC=$SRC" >> "$GITHUB_ENV"
+
+      - name: Build
+        working-directory: ${{ env.SRC }}
+        run: ./gradlew build --no-daemon --stacktrace
+
+      - name: Upload jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: LMC-Recorder-jar
+          path: ${{ env.SRC }}/build/libs/*.jar
