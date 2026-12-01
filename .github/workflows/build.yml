@@ -38,7 +38,18 @@ jobs:
 
       - name: Build
         working-directory: ${{ env.SRC }}
-        run: ./gradlew build --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew build --no-daemon 2>&1 | tee build.log
+
+      - name: Show only the errors (see Summary page)
+        if: failure()
+        working-directory: ${{ env.SRC }}
+        run: |
+          echo '### Compiler errors' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          grep -E -A2 "error:|FAILED|Could not|What went wrong" build.log | head -120 >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload jar
         uses: actions/upload-artifact@v4
